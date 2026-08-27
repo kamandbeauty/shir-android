@@ -229,7 +229,7 @@
             android:name=".log.LoggingContentProvider"
             android:exported="false"
             android:process=":LoggingContentProvider"
-            android:authorities="com.shirokhorshid.vpn.LoggingContentProvider" />
+            android:authorities="com.shir.vpn.LoggingContentProvider" />
         <!-- PsiphonUpdateReceiver receives intents that trigger upgrade checking. -->
         <receiver android:name=".PsiphonUpdateReceiver"
             android:exported="false">
@@ -259,7 +259,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.shirokhorshid.vpn.UpgradeFileProvider"
+            android:authorities="com.shir.vpn.UpgradeFileProvider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

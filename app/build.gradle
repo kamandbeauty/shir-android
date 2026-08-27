@@ -254,7 +254,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.shirokhorshid.vpn"
+        applicationId "com.shir.vpn"
         resValue "string", "tray__authority", "${applicationId}.tray"
         minSdkVersion 14
         compileSdk 35
