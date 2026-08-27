@@ -239,7 +239,7 @@
     <string name="conduitModePreferenceTitle">Conduit Mode</string>
     <string name="conduitModePreferenceSummary">Choose which conduits to connect through</string>
 
-    <string name="conduitModeSummaryAuto">Auto - First tries Shir o Khorshid conduits, then falls back to public conduits if no connection is made within the timeout period</string>
+    <string name="conduitModeSummaryAuto">Auto - First tries Shir o Khorshid conduits, then falls back to public conduits, and finally to Auto mode (all protocols) if no connection is made within the timeout period</string>
     <string name="conduitModeSummaryShirOKhorshid">Dedicated Shir o Khorshid conduits only</string>
     <string name="conduitModeSummaryPublic">Public conduits only</string>
 
@@ -252,14 +252,17 @@
 
     <string name="conduitTimeoutSummary">Wait %s before falling back to the next mode</string>
 
+    <string name="conduit_timeout_1min">1 minute (Recommended)</string>
     <string name="conduit_timeout_2min">2 minutes</string>
-    <string name="conduit_timeout_3min">3 minutes (Recommended)</string>
+    <string name="conduit_timeout_3min">3 minutes</string>
     <string name="conduit_timeout_5min">5 minutes</string>
     <string name="conduit_timeout_10min">10 minutes</string>
 
     <!-- Conduit fallback log messages -->
     <string name="conduit_fallback_trying_shirokhorshid">Trying Shir o Khorshid conduits\u2026</string>
     <string name="conduit_fallback_timeout">Shir o Khorshid conduits timed out after %s</string>
+    <string name="conduit_fallback_public_timeout">Public conduits timed out after %s</string>
     <string name="conduit_fallback_trying_public">Trying public conduits\u2026</string>
+    <string name="conduit_fallback_trying_auto">Conduits unavailable — switching to Auto mode (all protocols)\u2026</string>
     <string name="conduit_mode_status">Conduit mode: %s</string>
 </resources>

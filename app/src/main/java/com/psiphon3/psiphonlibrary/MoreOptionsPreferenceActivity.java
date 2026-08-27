@@ -558,7 +558,7 @@ public class MoreOptionsPreferenceActivity extends LocalizedActivities.AppCompat
             ListPreference conduitTimeoutList =
                     (ListPreference) preferences.findPreference(getString(R.string.conduitTimeoutPreference));
             if (conduitTimeoutList != null) {
-                String timeoutValue = preferenceGetter.getString(getString(R.string.conduitTimeoutPreference), "180");
+                String timeoutValue = preferenceGetter.getString(getString(R.string.conduitTimeoutPreference), "60");
                 conduitTimeoutList.setValue(timeoutValue);
                 updateConduitTimeoutSummary(conduitTimeoutList, timeoutValue);
                 conduitTimeoutList.setOnPreferenceChangeListener((preference, newValue) -> {
@@ -591,18 +591,21 @@ public class MoreOptionsPreferenceActivity extends LocalizedActivities.AppCompat
         private void updateConduitTimeoutSummary(ListPreference preference, String value) {
             String label;
             switch (value) {
+                case "60":
+                default:
+                    label = getString(R.string.conduit_timeout_1min);
+                    break;
                 case "120":
                     label = getString(R.string.conduit_timeout_2min);
+                    break;
+                case "180":
+                    label = getString(R.string.conduit_timeout_3min);
                     break;
                 case "300":
                     label = getString(R.string.conduit_timeout_5min);
                     break;
                 case "600":
                     label = getString(R.string.conduit_timeout_10min);
-                    break;
-                case "180":
-                default:
-                    label = getString(R.string.conduit_timeout_3min);
                     break;
             }
             preference.setSummary(String.format(getString(R.string.conduitTimeoutSummary), label));

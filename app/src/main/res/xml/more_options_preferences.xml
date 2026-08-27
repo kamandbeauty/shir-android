@@ -117,7 +117,7 @@
             android:summary="@string/conduitTimeoutPreferenceSummary"
             android:entries="@array/conduit_timeout_entries"
             android:entryValues="@array/conduit_timeout_values"
-            android:defaultValue="180" />
+            android:defaultValue="60" />
         <SwitchPreference
             android:key="@string/rejectCensoredCountryProxiesPreference"
             android:title="@string/rejectCensoredCountryProxiesPreferenceTitle"

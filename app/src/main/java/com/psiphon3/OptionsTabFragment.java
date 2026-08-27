@@ -457,9 +457,9 @@ public class OptionsTabFragment extends PsiphonPreferenceFragmentCompat {
         }
 
         String conduitTimeoutNew =
-                prefs.getString(getString(R.string.conduitTimeoutPreference), "180");
+                prefs.getString(getString(R.string.conduitTimeoutPreference), "60");
         String conduitTimeoutCurrent =
-                multiProcessPreferences.getString(getString(R.string.conduitTimeoutPreference), "180");
+                multiProcessPreferences.getString(getString(R.string.conduitTimeoutPreference), "60");
         if (!conduitTimeoutCurrent.equals(conduitTimeoutNew)) {
             return true;
         }

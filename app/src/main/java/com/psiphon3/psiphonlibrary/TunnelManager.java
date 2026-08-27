@@ -158,9 +158,10 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
         String cdnFrontingCustomSni = "";
         boolean beastMode = true; // aggressive establishment: try all protocols on all servers
         String conduitMode = "auto"; // "auto", "shirokhorshid", or "public"
-        int conduitTimeoutSeconds = 180; // fallback timeout for auto conduit mode
+        int conduitTimeoutSeconds = 60; // fallback timeout for auto conduit mode
         boolean rejectCensoredCountryProxies = true; // block conduits in censored countries
-        boolean conduitFallbackToPublic = false; // true when auto mode has fallen back
+        boolean conduitFallbackToPublic = false; // true when auto mode has fallen back to public conduits
+        boolean conduitFallbackToAuto = false; // true when auto mode has fallen back to full protocol set
         String sponsorId = EmbeddedValues.SPONSOR_ID;
         String deviceLocation = "";
         boolean shareProxyOnNetwork = false;
@@ -172,9 +173,12 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
 
     private Config m_tunnelConfig;
 
-    // Conduit fallback state: when in "auto" conduit mode, tracks whether we've
-    // fallen back from shirokhorshid to public conduits
+    // Conduit fallback state: when in "auto" conduit mode, tracks the fallback stage:
+    // stage 0 = shirokhorshid conduits (personal compartment)
+    // stage 1 = public conduits (m_conduitFallbackToPublic)
+    // stage 2 = full protocol set, i.e. auto mode (m_conduitFallbackToAuto)
     private volatile boolean m_conduitFallbackToPublic = false;
+    private volatile boolean m_conduitFallbackToAuto = false;
     private Runnable m_conduitFallbackRunnable = null;
 
     private void setTunnelConfig(Config config) {
@@ -591,9 +595,9 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
                 tunnelConfig.conduitTimeoutSeconds = Integer.parseInt(
                         multiProcessPreferences.getString(
                                 getContext().getString(R.string.conduitTimeoutPreference),
-                                "180"));
+                                "60"));
             } catch (NumberFormatException e) {
-                tunnelConfig.conduitTimeoutSeconds = 180;
+                tunnelConfig.conduitTimeoutSeconds = 60;
             }
             tunnelConfig.rejectCensoredCountryProxies = multiProcessPreferences
                     .getBoolean(getContext().getString(R.string.rejectCensoredCountryProxiesPreference),
@@ -1151,6 +1155,7 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
 
         m_isStopping.set(false);
         m_conduitFallbackToPublic = false; // Reset fallback state for fresh tunnel start
+        m_conduitFallbackToAuto = false;
         m_networkConnectionStatePublishRelay.accept(TunnelState.ConnectionData.NetworkConnectionState.CONNECTING);
         m_isRoutingThroughTunnelPublishRelay.accept(Boolean.FALSE);
 
@@ -1897,6 +1902,12 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
 
             // Protocol selection: auto, conduit, CDN fronting, or direct
             String protocolSelection = tunnelConfig.protocolSelection;
+            if (tunnelConfig.conduitFallbackToAuto && "conduit".equals(protocolSelection)) {
+                // Final fallback stage: conduit relays exhausted, connect with the full
+                // protocol set (auto mode) so the user still gets connectivity.
+                protocolSelection = "auto";
+                MyLog.i("ProtocolSelection", "fallback", "conduits exhausted, using auto");
+            }
             MyLog.i("ProtocolSelection", "mode", protocolSelection);
 
             boolean enableCdnFronting =
@@ -2086,6 +2097,7 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
         setPlatformAffixes(m_tunnel, null);
         // Sync instance fallback state into config for the static buildTunnelCoreConfig
         m_tunnelConfig.conduitFallbackToPublic = m_conduitFallbackToPublic;
+        m_tunnelConfig.conduitFallbackToAuto = m_conduitFallbackToAuto;
         String config = buildTunnelCoreConfig(getContext(), m_tunnelConfig, true, null);
         return config == null ? "" : config;
     }
@@ -2553,36 +2565,64 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
      * Start the conduit fallback timer if conditions are met:
      * - Protocol is "conduit"
      * - Conduit mode is "auto"
-     * - We haven't already fallen back to public
+     * - We haven't already exhausted all fallback stages
      */
     private void startConduitFallbackTimerIfNeeded() {
         if (m_tunnelConfig == null) return;
         if (!"conduit".equals(m_tunnelConfig.protocolSelection)) return;
         if (!"auto".equals(m_tunnelConfig.conduitMode)) return;
-        if (m_conduitFallbackToPublic) return;
+        // Both fallback stages exhausted — nothing left to fall back to
+        if (m_conduitFallbackToAuto) return;
         // Only start the timer once — don't restart on repeated onConnecting() calls
         if (m_conduitFallbackRunnable != null) return;
 
+        scheduleConduitFallbackTimer();
+    }
+
+    /**
+     * Schedule the conduit fallback timer for the next stage.
+     * Stage 1: shirokhorshid conduits timed out — fall back to public conduits.
+     * Stage 2: public conduits also timed out — fall back to auto mode (full protocol set).
+     */
+    private void scheduleConduitFallbackTimer() {
         int timeoutMs = m_tunnelConfig.conduitTimeoutSeconds * 1000;
         String timeoutLabel = getConduitTimeoutLabel(m_tunnelConfig.conduitTimeoutSeconds);
+        boolean stage1AlreadyDone = m_conduitFallbackToPublic;
 
         m_conduitFallbackRunnable = new Runnable() {
             @Override
             public void run() {
+                m_conduitFallbackRunnable = null;
                 if (m_isStopping.get()) return;
                 if (m_tunnelState.isConnected()) return;
 
-                // Timeout reached without connection — fall back to public conduits
-                m_conduitFallbackToPublic = true;
-                MyLog.i(R.string.conduit_fallback_timeout, MyLog.Sensitivity.NOT_SENSITIVE, timeoutLabel);
-                MyLog.i(R.string.conduit_fallback_trying_public, MyLog.Sensitivity.NOT_SENSITIVE);
+                if (!stage1AlreadyDone) {
+                    // Stage 1: fall back from shirokhorshid to public conduits
+                    m_conduitFallbackToPublic = true;
+                    MyLog.i(R.string.conduit_fallback_timeout, MyLog.Sensitivity.NOT_SENSITIVE, timeoutLabel);
+                    MyLog.i(R.string.conduit_fallback_trying_public, MyLog.Sensitivity.NOT_SENSITIVE);
+                } else {
+                    // Stage 2: public conduits also timed out — fall back to the full
+                    // protocol set (auto mode) so connectivity is still achieved
+                    m_conduitFallbackToAuto = true;
+                    MyLog.i(R.string.conduit_fallback_public_timeout, MyLog.Sensitivity.NOT_SENSITIVE, timeoutLabel);
+                    MyLog.i(R.string.conduit_fallback_trying_auto, MyLog.Sensitivity.NOT_SENSITIVE);
+                }
 
-                // Restart tunnel — getConfig will now omit the compartment ID
+                // Restart tunnel — getPsiphonConfig will reflect the new fallback stage
                 try {
                     m_tunnel.restartPsiphon();
                 } catch (PsiphonTunnel.Exception e) {
                     MyLog.e(R.string.start_tunnel_failed, MyLog.Sensitivity.NOT_SENSITIVE, e.getMessage());
+                    return;
                 }
+
+                if (m_conduitFallbackToAuto) {
+                    // Final stage — no further fallback timers
+                    return;
+                }
+                // Schedule the next stage timer if still not connected
+                scheduleConduitFallbackTimer();
             }
         };
 
@@ -2603,6 +2643,7 @@ public class TunnelManager implements PsiphonTunnel.HostService, VpnManager.VpnS
      * Get a human-readable label for timeout seconds.
      */
     private String getConduitTimeoutLabel(int seconds) {
+        if (seconds <= 60) return getContext().getString(R.string.conduit_timeout_1min);
         if (seconds <= 120) return getContext().getString(R.string.conduit_timeout_2min);
         if (seconds <= 180) return getContext().getString(R.string.conduit_timeout_3min);
         if (seconds <= 300) return getContext().getString(R.string.conduit_timeout_5min);
